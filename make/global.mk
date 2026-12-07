@@ -40,11 +40,24 @@ V := $(shell [ -z $(VERBOSE) ] && echo @)
 Q := $(shell [ -z $(QUIET) ] && echo @ || echo @true)
 
 # C O M M A N D S -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
-AS ?= $(CROSS)as
-AR ?= $(CROSS)ar
-CC ?= $(CROSS)gcc
-CXX ?= $(CROSS)g++
-LD ?= $(CROSS)ld
+# Make predefines AS, AR, CC, CXX and LD (CC=cc...): `?=` would never apply.
+# Use the CROSS prefixed tool unless the user set the variable explicitly
+# (command line or environment).
+ifneq ($(filter default undefined,$(origin AS)),)
+AS := $(CROSS)as
+endif
+ifneq ($(filter default undefined,$(origin AR)),)
+AR := $(CROSS)ar
+endif
+ifneq ($(filter default undefined,$(origin CC)),)
+CC := $(CROSS)gcc
+endif
+ifneq ($(filter default undefined,$(origin CXX)),)
+CXX := $(CROSS)g++
+endif
+ifneq ($(filter default undefined,$(origin LD)),)
+LD := $(CROSS)ld
+endif
 LDC ?= $(CC)
 LDCX ?= $(CXX)
 NM ?= nm
@@ -54,8 +67,8 @@ PKC ?= pkg-config
 ASM_EXT := s
 
 DATE := $(shell date '+%Y-%m-%d')
-GIT_H := $(shell git --git-dir=$(topdir)/.git rev-parse --short HEAD 2> /dev/null)$(shell if [ -n "$(git --git-dir=$(topdir)/.git status -suno)"]; then echo '+'; fi)
-GIT_V := $(shell git --git-dir=$(topdir)/.git describe 2> /dev/null)
+GIT_H := $(shell git -C $(topdir) rev-parse --short HEAD 2> /dev/null)$(shell git -C $(topdir) status -suno 2> /dev/null | grep -q . && echo '+')
+GIT_V := $(shell git -C $(topdir) describe 2> /dev/null)
 VERSION ?= $(GIT_V:v=)
 
 # A V O I D   D E P E N D E N C Y -=-=-=-=-=-=-=-=-=-=-=-

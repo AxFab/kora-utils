@@ -27,7 +27,16 @@
 #  include <unistd.h>
 #endif
 
-void *memrchr(const void *s, int c, size_t n);
+/* Last occurrence of `c` in the first `n` bytes of `s` (portable memrchr,
+   which is a GNU extension missing on macOS and Windows). */
+static inline char *str_rchr_n(const char *s, int c, size_t n)
+{
+    while (n-- > 0) {
+        if (s[n] == (char)c)
+            return (char *)&s[n];
+    }
+    return NULL;
+}
 
 typedef void(*parsa_t)(void *, int, char *);
 typedef int(*parsn_t)(void *, char *);
@@ -66,13 +75,13 @@ static inline int tty_cols(void)
     // int lines = 24;
 #ifdef TIOCGSIZE
     struct ttysize ts;
-    ioctl(STDIN_FILENO, TIOCGSIZE, &ts);
-    cols = ts.ts_cols;
+    if (ioctl(STDOUT_FILENO, TIOCGSIZE, &ts) == 0 && ts.ts_cols > 0)
+        cols = ts.ts_cols;
     // lines = ts.ts_lines;
 #elif defined(TIOCGWINSZ)
     struct winsize ts;
-    ioctl(STDIN_FILENO, TIOCGWINSZ, &ts);
-    cols = ts.ws_col;
+    if (ioctl(STDOUT_FILENO, TIOCGWINSZ, &ts) == 0 && ts.ws_col > 0)
+        cols = ts.ws_col;
     // lines = ts.ws_row;
 #elif defined _WIN32
     CONSOLE_SCREEN_BUFFER_INFO csbi;
@@ -160,6 +169,8 @@ static inline void arg_usage(char *program, opt_t *opts, char **usages)
 
         char *msg = opts->desc;
         int sz = tty_cols() - 30;
+        if (sz < 20) /* Narrow or unknown terminal */
+            sz = 20;
         int lg = strlen(msg);
         int ld = opts->lgopt != NULL ? strlen(opts->lgopt) : 0;
         do {
@@ -170,7 +181,7 @@ static inline void arg_usage(char *program, opt_t *opts, char **usages)
                 printf("%s\n", msg);
                 break;
             }
-            char *l = memrchr(msg, ' ', mx);
+            char *l = str_rchr_n(msg, ' ', mx);
             if (l != NULL)
                 mx = l - msg;
             fwrite(msg, mx, 1, stdout);
