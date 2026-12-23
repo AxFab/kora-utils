@@ -52,24 +52,44 @@ CFLAGS_u += $(CFLAGS) -I$(topdir)/include -fPIC -fno-builtin $(CFLAGS_l)
 CMDS := $(shell basename -s .c -a $(wildcard $(srcdir)/*.c))
 $(foreach cmd,$(CMDS),$(eval $(call util,$(cmd),,u)))
 
+# Optional groups, enabled when the platform allows it (override with y/n):
+#  - zl: tools linked with zlib            (use_zl)
+#  - ui: graphical tools linked with lgfx  (use_ui)
+#  - sp: system tools needing Kora syscalls or statfs (use_sp, Kora only)
+has_hdr = $(shell printf '\043include <$(1)>\n' | $(CC) $(CFLAGS_u) -E - > /dev/null 2>&1 && echo y)
+use_zl ?= $(call has_hdr,zlib.h)
+use_ui ?= $(call has_hdr,gfx.h)
+use_sp ?= $(if $(filter kora,$(target_os)),y)
+
 CFLAGS_z += $(CFLAGS_u)
 LFLAGS_z += $(LFLAGS_l) -lz
-OTHS := $(shell basename -s .c -a $(wildcard $(srcdir)/zl/*.c))
-$(foreach cmd,$(OTHS),$(eval $(call util,$(cmd),zl,z)))
+ZLS := $(shell basename -s .c -a $(wildcard $(srcdir)/zl/*.c))
+$(foreach cmd,$(ZLS),$(eval $(call util,$(cmd),zl,z)))
 
 CFLAGS_g += $(CFLAGS_u)
 LFLAGS_g += $(LFLAGS_l) -lgfx
-APPS := $(shell basename -s .c -a $(wildcard $(srcdir)/ui/*.c))
-$(foreach cmd,$(APPS),$(eval $(call util,$(cmd),ui,g)))
+UIS := $(shell basename -s .c -a $(wildcard $(srcdir)/ui/*.c))
+$(foreach cmd,$(UIS),$(eval $(call util,$(cmd),ui,g)))
 
 CFLAGS_s += $(CFLAGS_u)
-APPS := $(shell basename -s .c -a $(wildcard $(srcdir)/sp/*.c))
-$(foreach cmd,$(APPS),$(eval $(call util,$(cmd),sp,s)))
+SPS := $(shell basename -s .c -a $(wildcard $(srcdir)/sp/*.c))
+$(foreach cmd,$(SPS),$(eval $(call util,$(cmd),sp,s)))
 
 # -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
 
-bins: $(UTILS)
+ENABLED := $(CMDS)
+ifeq ($(use_zl),y)
+ENABLED += $(ZLS)
+endif
+ifeq ($(use_ui),y)
+ENABLED += $(UIS)
+endif
+ifeq ($(use_sp),y)
+ENABLED += $(SPS)
+endif
 
-install-all: $(patsubst %,install-%,$(CMDS)) \
-	$(patsubst %,install-%,$(OTHS)) \
-	$(patsubst %,install-%,$(APPS))
+bins: $(ENABLED)
+
+install-all: $(patsubst %,install-%,$(ENABLED))
+
+.PHONY: bins install-all $(UTILS)

@@ -17,7 +17,7 @@
  *
  *   - - - - - - - - - - - - - - -
  */
-#include "utils.h"
+#include "../utils.h"
 #include <sys/vfs.h>
 #include <unistd.h>
 
@@ -83,6 +83,7 @@ struct {
     { 0xfa16, "FAT16" },
     { 0xfa32, "FAT32" },
     { 0x1234, "ISO9660" },
+    { 0, NULL },
 };
 
 void df_fstype(unsigned short type, char* buf, int len)
@@ -109,7 +110,10 @@ int show_mounted_point(void *cfg, char *path)
 #endif
 
     struct statfs fs;
-    statfs(tmp, &fs);
+    if (statfs(tmp, &fs) != 0 || fs.f_blocks == 0) {
+        fprintf(stderr, "Unable to read file system of %s\n", path);
+        return -1;
+    }
     if (fs.f_bfree > fs.f_blocks) {
         fprintf(stderr, "Incoherrent data on %s\n", path);
         return -1;
@@ -158,7 +162,7 @@ int show_mounted_point(void *cfg, char *path)
     if (_.fstype)
         df_fstype(fs.f_type, fstype, 14);
 
-    printf("%-24s  %s%s  %3d%%  %s", tmp, fstype, blocks, perc, tmp);
+    printf("%-24s  %s%s  %3d%%  %s\n", tmp, fstype, blocks, perc, tmp);
     return 0;
 }
 

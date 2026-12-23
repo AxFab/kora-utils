@@ -36,19 +36,20 @@ char *usages[] = {
     NULL,
 };
 
+/* 64-bit offsets whatever the size of off_t on the platform */
 struct {
-    __off_t s_range;
-    __off_t e_range;
-} _;
+    int64_t s_range;
+    int64_t e_range;
+} _ = { 0, INT64_MAX };
 
 void hd_parse(void *cfg, int opt, char *arg)
 {
     char *sv_str;
     switch (opt) {
     case 'r':
-        _.s_range = strtol(arg, &sv_str, 10);
+        _.s_range = strtoll(arg, &sv_str, 10);
         if (*sv_str == '-')
-            _.e_range = strtol(&sv_str[1], NULL, 10);
+            _.e_range = strtoll(&sv_str[1], NULL, 10);
         break;
     }
 }
@@ -63,9 +64,12 @@ int hd_main(void *cfg, char *path)
     }
 
     if (_.s_range != 0) {
-        lseek(fd, _.s_range, SEEK_CUR);
+        if (lseek(fd, (off_t)_.s_range, SEEK_CUR) == (off_t)-1) {
+            fprintf(stderr, "Unable to seek into %s\n", path);
+            return -1;
+        }
     }
-    __off_t addr = _.s_range;
+    int64_t addr = _.s_range;
     int i, by = 0;
     bool prev_zeros = false;
     bool skip_zeros = false;
@@ -93,11 +97,11 @@ int hd_main(void *cfg, char *path)
             else {
                 prev_zeros = false;
                 if (skip_zeros) {
-                    printf("%08llux    *** ***\n", addr - 16LLU);
+                    printf("%08llx    *** ***\n", (unsigned long long)(addr - 16));
                     skip_zeros = false;
                 }
             }
-            printf("%08llux ", (unsigned long long)addr);
+            printf("%08llx ", (unsigned long long)addr);
             for (i = 0; i < 8; ++i)
                 printf(" %02x", ((unsigned char *)buf)[by + i]);
             printf(" ");
@@ -124,8 +128,10 @@ int hd_main(void *cfg, char *path)
         if (addr > _.e_range)
             break;
     }
+    if (skip_zeros)
+        printf("%08llx    *** ***\n", (unsigned long long)(addr - 16));
     if (by != 0 && addr < _.e_range) {
-        printf("%08llux ", (unsigned long long)addr);
+        printf("%08llx ", (unsigned long long)addr);
         for (i = 0; i < 8; ++i)
             printf(i < by ? " %02x" : "   ", ((unsigned char*)buf)[i]);
         printf(" ");
@@ -146,7 +152,7 @@ int hd_main(void *cfg, char *path)
 int main(int argc, char **argv)
 {
     _.s_range = 0;
-    _.e_range = -1;
+    _.e_range = INT64_MAX; /* No end: dump the whole file */
 
     arg_parse(argc, argv, hd_parse, NULL, options, usages);
     return arg_names(argc, argv, hd_main, NULL, options);

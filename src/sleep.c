@@ -18,10 +18,16 @@
  *   - - - - - - - - - - - - - - -
  */
 #include "utils.h"
-#include <threads.h>
+#include <time.h>
+#include <errno.h>
+#if defined _WIN32
+#  include <Windows.h>
+#elif defined __kora__
+#  include <threads.h>
+#endif
 
 opt_t options[] = {
-    END_OPTION("Pause for a number of seconds. Adding a suffix allow to change the time unit.")
+    END_OPTION("Pause for a number of seconds. Adding a suffix allow to change the time unit (s, m, h or d).")
 };
 
 char *usages[] = {
@@ -30,24 +36,72 @@ char *usages[] = {
     NULL,
 };
 
+static double total = 0;
+
+/* Add one operand like `1.5`, `10s`, `2m`, `1h` or `1d` */
+int sleep_operand(void *cfg, char *arg)
+{
+    char *p;
+    double value = strtod(arg, &p);
+    if (p == arg || value < 0) {
+        fprintf(stderr, "Bad operand: %s\n", arg);
+        return 1;
+    }
+    switch (*p) {
+    case '\0':
+    case 's':
+        break;
+    case 'm':
+        value *= 60;
+        break;
+    case 'h':
+        value *= 3600;
+        break;
+    case 'd':
+        value *= 86400;
+        break;
+    default:
+        fprintf(stderr, "Bad suffix: %s\n", arg);
+        return 1;
+    }
+    if (*p != '\0' && p[1] != '\0') {
+        fprintf(stderr, "Bad suffix: %s\n", arg);
+        return 1;
+    }
+    total += value;
+    return 0;
+}
+
+/* Portable sleep: Win32 API, C11 threads on Kora, POSIX elsewhere */
+static void sleep_for(double seconds)
+{
+#if defined _WIN32
+    Sleep((DWORD)(seconds * 1000));
+#else
+    struct timespec timeout;
+    timeout.tv_sec = (time_t)seconds;
+    timeout.tv_nsec = (long)((seconds - timeout.tv_sec) * 1000000000);
+#  if defined __kora__
+    thrd_sleep(&timeout, NULL);
+#  else
+    /* Interrupted by a signal: sleep the remaining time */
+    while (nanosleep(&timeout, &timeout) != 0 && errno == EINTR)
+        continue;
+#  endif
+#endif
+}
+
 int main(int argc, char **argv)
 {
-    arg_parse(argc, argv, NULL, NULL, options, usages);
-    if (argc < 2) {
+    int n = arg_parse(argc, argv, NULL, NULL, options, usages);
+    if (n < 0)
+        return 1;
+    if (n == 0) {
         fprintf(stderr, "Missing operand\n");
         return 1;
     }
-
-    char *p;
-    struct timespec timeout;
-    timeout.tv_sec = strtol(argv[1], &p, 10);
-    timeout.tv_nsec = 0;
-
-    if (argv[1] == p) {
-        fprintf(stderr, "Bad operand: %s\n", argv[1]);
+    if (arg_names(argc, argv, sleep_operand, NULL, options) != 0)
         return 1;
-    }
-
-    thrd_sleep(&timeout, NULL);
+    sleep_for(total);
     return 0;
 }
