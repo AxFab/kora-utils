@@ -18,6 +18,9 @@
  *   - - - - - - - - - - - - - - -
  */
 #include <gfx.h>
+#include <keycodes.h>
+#include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 enum {
@@ -36,6 +39,7 @@ enum {
     MT_INV,
     MT_SQR,
     MT_SQRT,
+    MT_PERCENT,
 };
 typedef struct btn btn_t;
 struct btn {
@@ -85,59 +89,59 @@ btn_t btnStandard[] = {
     { 2, 1, 1, 1, "\xe2\x88\x9ax", MT_SQRT, 1 },
     { 3, 1, 1, 1, "\xc3\xb7", MT_DIV, 1 },
 
-    { 0, 0, 1, 1, "%", NULL, 1 },
+    { 0, 0, 1, 1, "%", MT_PERCENT, 1 },
     { 1, 0, 1, 1, "CE", MT_RESET, 1 },
     { 2, 0, 1, 1, "C", MT_RESETALL, 1 },
-    { 3, 0, 1, 1, "\xe2\x8c\xab", MT_DEL, 1 },
+    { 3, 0, 1, 1, "\xe2\x86\x90", MT_DEL, 1 },
 };
 
 btn_t btnScientific[] = {
 
-    { 0, 7, 1, 1, "ln", NULL, 1 },
+    { 0, 7, 1, 1, "ln", 0, 1 },
     { 1, 7, 1, 1, "+/-", MT_NEG, 2 },
     { 2, 7, 1, 1, "0", MT_NUM, 2 },
-    { 3, 7, 1, 1, ",", NULL, 2 },
-    { 4, 7, 1, 1, "=", NULL, 1 },
+    { 3, 7, 1, 1, ",", 0, 2 },
+    { 4, 7, 1, 1, "=", 0, 1 },
 
-    { 0, 6, 1, 1, "log", NULL, 1 },
+    { 0, 6, 1, 1, "log", 0, 1 },
     { 1, 6, 1, 1, "1", MT_NUM, 2 },
     { 2, 6, 1, 1, "2", MT_NUM, 2 },
     { 3, 6, 1, 1, "3", MT_NUM, 2 },
-    { 4, 6, 1, 1, "+", NULL, 1 },
+    { 4, 6, 1, 1, "+", 0, 1 },
 
-    { 0, 5, 1, 1, "10^x", NULL, 1 },
+    { 0, 5, 1, 1, "10^x", 0, 1 },
     { 1, 5, 1, 1, "4", MT_NUM, 2 },
     { 2, 5, 1, 1, "5", MT_NUM, 2 },
     { 3, 5, 1, 1, "6", MT_NUM, 2 },
-    { 4, 5, 1, 1, "-", NULL, 1 },
+    { 4, 5, 1, 1, "-", 0, 1 },
 
-    { 0, 4, 1, 1, "x^y", NULL, 1 },
+    { 0, 4, 1, 1, "x^y", 0, 1 },
     { 1, 4, 1, 1, "7", MT_NUM, 2 },
     { 2, 4, 1, 1, "8", MT_NUM, 2 },
     { 3, 4, 1, 1, "9", MT_NUM, 2 },
-    { 4, 4, 1, 1, "\xc3\x97", NULL, 1 },
+    { 4, 4, 1, 1, "\xc3\x97", 0, 1 },
 
-    { 0, 3, 1, 1, "\xe2\x88\x9ax", NULL, 1 },
-    { 1, 3, 1, 1, "(", NULL, 1 },
-    { 2, 3, 1, 1, ")", NULL, 1 },
-    { 3, 3, 1, 1, "x!", NULL, 1 },
-    { 4, 3, 1, 1, "\xc3\xb7", NULL, 1 },
+    { 0, 3, 1, 1, "\xe2\x88\x9ax", 0, 1 },
+    { 1, 3, 1, 1, "(", 0, 1 },
+    { 2, 3, 1, 1, ")", 0, 1 },
+    { 3, 3, 1, 1, "x!", 0, 1 },
+    { 4, 3, 1, 1, "\xc3\xb7", 0, 1 },
 
-    { 0, 2, 1, 1, "x\xc2\xb2", NULL, 1 },
-    { 1, 2, 1, 1, "1/x", NULL, 1 },
-    { 2, 2, 1, 1, "|x|", NULL, 1 },
-    { 3, 2, 1, 1, "exp", NULL, 1 },
-    { 4, 2, 1, 1, "mod", NULL, 1 },
+    { 0, 2, 1, 1, "x\xc2\xb2", 0, 1 },
+    { 1, 2, 1, 1, "1/x", 0, 1 },
+    { 2, 2, 1, 1, "|x|", 0, 1 },
+    { 3, 2, 1, 1, "exp", 0, 1 },
+    { 4, 2, 1, 1, "mod", 0, 1 },
 
-    { 0, 1, 1, 1, "2nd", NULL, 1 },
-    { 1, 1, 1, 1, "PI", NULL, 1 },
-    { 2, 1, 1, 1, "E", NULL, 1 },
+    { 0, 1, 1, 1, "2nd", 0, 1 },
+    { 1, 1, 1, 1, "PI", 0, 1 },
+    { 2, 1, 1, 1, "E", 0, 1 },
     { 3, 1, 1, 1, "CE", MT_RESET, 1 },
     { 4, 1, 1, 1, "C", MT_RESETALL, 1 },
 
-    { 0, 0, 2, 1, "Trigo", NULL, 1 },
-    { 2, 0, 2, 1, "Func", NULL, 1 },
-    { 4, 0, 1, 1, "\xe2\x8c\xab", MT_DEL, 1 },
+    { 0, 0, 2, 1, "Trigo", 0, 1 },
+    { 2, 0, 2, 1, "Func", 0, 1 },
+    { 4, 0, 1, 1, "\xe2\x86\x90", MT_DEL, 1 },
 };
 
 panel_t pnlStandard = {
@@ -149,6 +153,7 @@ panel_t pnlScientific = {
 };
 
 #define DGT_BUF_SZ 64
+#define DGT_MAX 18 // What the user can type
 char result[DGT_BUF_SZ];
 bool viewDirty;
 btn_t *overBtn = NULL;
@@ -214,60 +219,190 @@ void mouseDown(gfx_t *win)
     downBtn = overBtn;
 }
 
+// -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
+
+double total = 0; // Left side of the pending operation
+int pending = MT_NONE; // Operation waiting for its right side
+bool isFresh = true; // The next digit starts a new number
+bool hasValue = false; // There is a number since the last operation
+bool isError = false;
+
+// Avoid the need of the math library
+double squareRoot(double val)
+{
+    if (val <= 0)
+        return 0;
+    double root = val > 1 ? val : 1;
+    for (int i = 0; i < 1100; ++i) {
+        double next = (root + val / root) / 2;
+        if (next >= root)
+            break;
+        root = next;
+    }
+    return root;
+}
+
+void setResult(double val)
+{
+    // Neither infinite or invalid
+    if (val - val != 0)
+        isError = true;
+    if (isError)
+        strcpy(result, "Error");
+    else
+        snprintf(result, DGT_BUF_SZ, "%.12g", val == 0 ? 0 : val);
+    isFresh = true;
+    hasValue = !isError;
+}
+
+double compute(double val)
+{
+    switch (pending) {
+    case MT_ADD:
+        return total + val;
+    case MT_SUB:
+        return total - val;
+    case MT_MUL:
+        return total * val;
+    case MT_DIV:
+        if (val == 0)
+            isError = true;
+        return isError ? 0 : total / val;
+    default:
+        return val;
+    }
+}
+
+void resetAll()
+{
+    total = 0;
+    pending = MT_NONE;
+    isFresh = true;
+    hasValue = false;
+    isError = false;
+    strcpy(result, "0");
+}
+
+void typeDigit(const char *txt)
+{
+    if (isFresh)
+        strcpy(result, "0");
+    isFresh = false;
+    hasValue = true;
+    if (strcmp(result, "0") == 0)
+        strcpy(result, txt);
+    else if (strcmp(result, "-0") == 0)
+        strcpy(&result[1], txt);
+    else if (strlen(result) < DGT_MAX)
+        strcat(result, txt);
+}
+
+void doMath(int math, const char *txt)
+{
+    if (isError)
+        resetAll();
+    double val = strtod(result, NULL);
+    viewDirty = true;
+
+    switch (math) {
+    case MT_NUM:
+        typeDigit(txt);
+        break;
+    case MT_DOT:
+        if (isFresh)
+            typeDigit("0");
+        if (strchr(result, '.') == NULL && strlen(result) < DGT_MAX)
+            strcat(result, ".");
+        break;
+    case MT_DEL:
+        if (isFresh)
+            break;
+        result[strlen(result) - 1] = '\0';
+        if (strcmp(result, "") == 0 || strcmp(result, "-") == 0)
+            strcpy(result, "0");
+        break;
+    case MT_RESET:
+        strcpy(result, "0");
+        isFresh = true;
+        break;
+    case MT_RESETALL:
+        resetAll();
+        break;
+    case MT_NEG:
+        hasValue = true;
+        if (strcmp(result, "0") == 0)
+            break;
+        if (result[0] == '-')
+            memmove(result, &result[1], strlen(result));
+        else {
+            memmove(&result[1], result, strlen(result) + 1);
+            result[0] = '-';
+        }
+        break;
+
+    case MT_ADD:
+    case MT_SUB:
+    case MT_MUL:
+    case MT_DIV:
+        if (hasValue || pending == MT_NONE)
+            setResult(compute(val));
+        total = strtod(result, NULL);
+        pending = isError ? MT_NONE : math;
+        hasValue = false;
+        break;
+    case MT_EQ:
+        setResult(compute(val));
+        pending = MT_NONE;
+        break;
+    case MT_PERCENT:
+        // 200 + 10 % is 220
+        if (pending == MT_ADD || pending == MT_SUB)
+            val *= total;
+        setResult(val / 100);
+        break;
+    case MT_INV:
+        isError = val == 0;
+        setResult(isError ? 0 : 1 / val);
+        break;
+    case MT_SQR:
+        setResult(val * val);
+        break;
+    case MT_SQRT:
+        isError = val < 0;
+        setResult(squareRoot(val));
+        break;
+    default:
+        break;
+    }
+}
+
 void mouseUp(gfx_t *win)
 {
-    if (overBtn == downBtn && overBtn != NULL) {
-        // printf("Click on => %s\n", downBtn->txt);
-        viewDirty = true;
-        // TODO -- Buffer overflow ! not protected yet !!
-        switch (downBtn->math) {
-        case MT_NUM:
-            if (strcmp(result, "0") == 0)
-                strcpy(result, downBtn->txt);
-            else if (strcmp(result, "-0") == 0)
-                strcpy(&result[1], downBtn->txt);
-            else
-                strncat(result, downBtn->txt, DGT_BUF_SZ);
-            break;
-        case MT_DOT:
-            if (strchr(result, '.') == NULL)
-                strncat(result, ".", DGT_BUF_SZ);
-            break;
-        case MT_DEL:
-            result[strlen(result) - 1] = '\0';
-            if (strcmp(result, "") == 0 || strcmp(result, "-") == 0)
-                strcpy(result, "0");
-            break;
-        case MT_RESET:
-        case MT_RESETALL:
-            strcpy(result, "0");
-            break;
-        case MT_NEG:
-            if (strcmp(result, "0") != 0) {
-                if (result[0] == '-')
-                    memmove(result, &result[1], DGT_BUF_SZ - 1);
-                else {
-                    memmove(&result[1], result, DGT_BUF_SZ - 2);
-                    result[0] = '-';
-                    result[DGT_BUF_SZ - 1] = '\0';
-                }
-            }
-            break;
-
-        case MT_EQ:
-        case MT_ADD:
-        case MT_SUB:
-        case MT_MUL:
-        case MT_DIV:
-        case MT_INV:
-        case MT_SQR:
-        case MT_SQRT:
-        default:
-            break;
-        }
-    }
-
+    if (overBtn == downBtn && overBtn != NULL)
+        doMath(downBtn->math, downBtn->txt);
     downBtn = NULL;
+}
+
+void keyPress(unsigned key, int mode)
+{
+    static const struct {
+        unsigned key;
+        int math;
+    } keys[] = {
+        { '.', MT_DOT }, { ',', MT_DOT }, { '+', MT_ADD }, { '-', MT_SUB }, { '*', MT_MUL }, { '/', MT_DIV },
+        { '=', MT_EQ }, { '\n', MT_EQ }, { '%', MT_PERCENT }, { KEY_BACKSPACE, MT_DEL }, { KEY_ESCAPE, MT_RESETALL },
+        { KEY_DELETE, MT_RESET },
+    };
+    if (mode != 0)
+        return;
+    if (key >= '0' && key <= '9') {
+        char txt[2] = { key, '\0' };
+        doMath(MT_NUM, txt);
+        return;
+    }
+    for (size_t i = 0; i < sizeof(keys) / sizeof(*keys); ++i)
+        if (keys[i].key == key)
+            doMath(keys[i].math, "");
 }
 
 
@@ -295,7 +430,7 @@ void paint(gfx_t *win)
         writen = true;
     }
 
-    int sx = 0, sy = th, sw = win->width, sh = win->height - sy, mg = 1, pw = _panel->cols, ph = _panel->rows;
+    int sy = th, sw = win->width, sh = win->height - sy, pw = _panel->cols, ph = _panel->rows;
     for (int i = 0; i < _panel->cells; ++i) {
         btn_t *btn = &_panel->btns[i];
         gfx_clip_t rc;
@@ -312,10 +447,6 @@ void paint(gfx_t *win)
     gfx_flip(win, NULL);
     viewDirty = false;
 }
-
-#include <stdio.h>
-int unichar(const char **);
-int utf8char(int uni, char *buf);
 
 int main()
 {
@@ -348,6 +479,8 @@ int main()
             mouseUp(win);
         else if (msg.message == GFX_EV_MOUSEMOVE)
             mouseMove(win);
+        else if (msg.message == GFX_EV_KEYPRESS)
+            keyPress(msg.param1, msg.param2);
         else if (msg.message == GFX_EV_RESIZE)
             viewDirty = true;
     }

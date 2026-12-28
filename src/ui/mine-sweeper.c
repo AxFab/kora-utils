@@ -20,6 +20,7 @@
 #include <gfx.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <stdbool.h>
 #include <time.h>
 #include <font-awesome-5.h>
@@ -287,9 +288,13 @@ void click()
     int cw = (_.win->width - ds * 2) / _.cols;
     int ch = (_.win->height - dy - ds * 2) / _.rows;
     int sz = cw < ch ? cw : ch;
+    if (sz <= 0 || _.win->seat->mouse_x < ds)
+        return;
 
     int x = (_.win->seat->mouse_x - ds) / sz;
     int y = (_.win->seat->mouse_y - dy) / sz;
+    if (x >= _.cols || y >= _.rows)
+        return;
 
     int k = y * _.cols + x;
     if (_.board[k].mark & (MS_SHOW | MS_MARK))
@@ -329,9 +334,13 @@ void mark()
     int cw = (_.win->width - ds * 2) / _.cols;
     int ch = (_.win->height - dy - ds * 2) / _.rows;
     int sz = cw < ch ? cw : ch;
+    if (sz <= 0 || _.win->seat->mouse_x < ds)
+        return;
 
     int x = (_.win->seat->mouse_x - ds) / sz;
     int y = (_.win->seat->mouse_y - dy) / sz;
+    if (x >= _.cols || y >= _.rows)
+        return;
 
     int k = y * _.cols + x;
     if (_.board[k].mark & MS_SHOW)
@@ -353,7 +362,7 @@ int main()
     _.win = gfx_create_window(320, 370);
     _.font = gfx_font("Arial", 10, GFXFT_BOLD);
     _.fontHead = gfx_font("Arial", 20, GFXFT_REGULAR);
-    _.fontSign = gfx_font("Font Awesome 5 Free", 10, GFXFT_SOLID);
+    _.fontSign = gfx_font("Font Awesome 5 Free", 7, GFXFT_SOLID);
     _.fontSignTop = gfx_font("Font Awesome 5 Free", 20, GFXFT_SOLID);
     _.board = NULL;
 

@@ -28,7 +28,11 @@ CFLAGS ?= -Wall -Wextra -Wno-unused-parameter -ggdb
 ifneq ($(sysdir),)
 CFLAGS_l += -I$(sysdir)/include
 LFLAGS_l += -L$(sysdir)/lib
+ifeq ($(target_os),darwin)
+LFLAGS_l += -Wl,-rpath,$(sysdir)/lib
+else
 LFLAGS_l += -Wl,-rpath-link,$(sysdir)/lib
+endif
 endif
 
 include $(topdir)/make/build.mk
