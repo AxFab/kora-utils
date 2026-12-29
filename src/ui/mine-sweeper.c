@@ -360,6 +360,10 @@ int main()
 {
     srand((unsigned)time(NULL));
     _.win = gfx_create_window(320, 370);
+    if (_.win == NULL) {
+        fprintf(stderr, "mine-sweeper: unable to open a window\n");
+        return 1;
+    }
     _.font = gfx_font("Arial", 10, GFXFT_BOLD);
     _.fontHead = gfx_font("Arial", 20, GFXFT_REGULAR);
     _.fontSign = gfx_font("Font Awesome 5 Free", 7, GFXFT_SOLID);

@@ -451,6 +451,10 @@ void paint(gfx_t *win)
 int main()
 {
     gfx_t *win = gfx_create_window(260, 320);
+    if (win == NULL) {
+        fprintf(stderr, "calc: unable to open a window\n");
+        return 1;
+    }
     fonts[FO_TITLE] = gfx_font("Arial", 13, 0);
     fonts[FO_BTN] = gfx_font("Arial", 13, 0);
     fonts[FO_BTN2] = gfx_font("Arial", 13, 0);
