@@ -170,6 +170,8 @@ int main(int argc, char **argv)
 {
     memset(&_, 0, sizeof(_));
     _.last = '\n';
-    arg_parse(argc, argv, cat_parse_args, NULL, options, usages);
+    int n = arg_parse(argc, argv, cat_parse_args, NULL, options, usages);
+    if (n == 0)
+        return do_cat(NULL, "-");
     return arg_names(argc, argv, do_cat, NULL, options);
 }
