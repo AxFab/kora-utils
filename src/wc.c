@@ -19,6 +19,7 @@
  */
 #include "utils.h"
 #include <ctype.h>
+#include <errno.h>
 
 opt_t options[] = {
     OPTION('l', NULL, "Print the number of lines"),
@@ -58,24 +59,30 @@ void do_wc(FILE *fp, const char *name, int *stats)
 {
     char buf[4096];
     int ln = 0, by = 0, ch = 0, wd = 0, mx = 0;
-    while (fgets(buf, 4096, fp)) {
-        ln++;
-        by += strlen(buf);
-        int i;
-        int in = 0, lc = 0;
-        for (i = 0; buf[i]; ++i) {
-            ch++;
+    int in = 0, lc = 0;
+    size_t i, lg;
+    /* A binary file might hold any byte: read blocks, there are no lines */
+    while ((lg = fread(buf, 1, sizeof(buf), fp)) > 0) {
+        by += lg;
+        ch += lg;
+        for (i = 0; i < lg; ++i) {
             lc++;
-            if (is_word(buf[i]))
+            if (is_word((unsigned char)buf[i]))
                 in = 1;
             else if (in) {
                 in = 0;
                 wd++;
             }
+            if (buf[i] == '\n') {
+                ln++;
+                mx = lc > mx ? lc : mx;
+                lc = 0;
+            }
         }
-        if (lc > mx)
-            mx = lc;
     }
+    /* The last line might have no end */
+    wd += in;
+    mx = lc > mx ? lc : mx;
 
     const char *fmt_int = " %*d";
     const char *fmt = fmt_int + 1;
@@ -130,10 +137,23 @@ void wc_parse(void *cfg, int opt, char *arg)
     }
 }
 
+static int failed = 0;
+
 int wc_main(void *stats, char *arg)
 {
-    FILE *fp = (arg == NULL) ? stdin : fopen(arg, "r");
+    FILE *fp = (arg == NULL) ? stdin : fopen(arg, "rb");
+    if (fp == NULL) {
+        fprintf(stderr, "wc: %s: %s\n", arg, strerror(errno));
+        failed = 1;
+        return 0; /* Go on with the next files */
+    }
     do_wc(fp, arg, (int*)stats);
+    if (ferror(fp)) {
+        fprintf(stderr, "wc: %s: %s\n", arg == NULL ? "-" : arg, strerror(errno));
+        failed = 1;
+    }
+    if (fp != stdin)
+        fclose(fp);
     return 0;
 }
 
@@ -150,8 +170,10 @@ int main(int argc, char **argv)
     int stats[5] = { 0 };
     if (n == 0) {
         _.num_width = 8;
-        return wc_main(stats, NULL);
+        wc_main(stats, NULL);
+        return failed;
     }
 
-    return arg_names(argc, argv, wc_main, stats, options);
+    int ret = arg_names(argc, argv, wc_main, stats, options);
+    return ret != 0 ? ret : failed;
 }

@@ -21,6 +21,8 @@
 #include "llist.h"
 #include <stdbool.h>
 #include <dirent.h>
+#include <errno.h>
+#include <unistd.h>
 #include <sys/stat.h>
 #include <time.h>
 #include "utils.h"
@@ -101,7 +103,7 @@ char *__program;
 #define MIN_COLUMN_WIDTH 3
 
 struct ls_dir {
-    struct dirent dent;
+    char name[1024];
     struct stat info;
     char lpath[256];
     llnode_t node;
@@ -156,18 +158,37 @@ void ls_parse_args(struct ls_params *params, int opt, char *arg)
     }
 }
 
+static int ls_error(const char *path)
+{
+    fprintf(stderr, "ls: cannot access '%s': %s\n", path, strerror(errno));
+    return -1;
+}
+
+/* Add a file to the list, `name` is what we display */
+static int ls_add(struct ls_params *params, const char *path, const char *name)
+{
+    struct ls_dir *di = calloc(1, sizeof(struct ls_dir));
+    if (di == NULL || stat(path, &di->info) < 0) {
+        int ret = ls_error(path);
+        free(di);
+        return ret;
+    }
+    strncpy(di->name, name, sizeof(di->name) - 1);
+    readlink(path, di->lpath, sizeof(di->lpath) - 1);
+    // if possible display ASAP
+    ll_append(&params->list, &di->node);
+    return 0;
+}
+
 int ls_read_dir(const char *path, struct ls_params *params)
 {
     struct dirent *de;
-    struct ls_dir *di;
     char fpath[4096];
+    int ret = 0;
     DIR *ctx = opendir(path);
-    if (ctx == NULL) {
-        fprintf(stderr, "ls: cannot access '%s': No such file or directory\n", path);
-        return -1;
-    }
+    if (ctx == NULL)
+        return ls_error(path);
 
-    memset(&params->list, 0, sizeof(params->list));
     while ((de = readdir(ctx)) != NULL) {
         if (!(params->flags & LS_SHOW_DOTS)) {
             if (strcmp(de->d_name, ".") == 0 || strcmp(de->d_name, "..") == 0)
@@ -178,23 +199,12 @@ int ls_read_dir(const char *path, struct ls_params *params)
             continue;
         if (!(params->flags & LS_SHOW_BCKP) && de->d_name[strlen(de->d_name) - 1] == '~')
             continue;
-        di = malloc(sizeof(struct ls_dir));
-        memset(&di->node, 0, sizeof(di->node));
-        memcpy(&di->dent, de, sizeof(di->dent));
-        strncpy(fpath, path, 4096);
-        strncat(fpath, "/", 4096);
-        strncat(fpath, de->d_name, 4096);
-        int ret = stat(fpath, &di->info);
-        if (ret < 0) {
-            fprintf(stderr, "ls: cannot access '%s': No such file or directory\n", fpath);
-            return -1;
-        }
-        if (de->d_type == 10)
-            readlink(fpath, di->lpath, 256);
-        // if possible display ASAP
-        ll_append(&params->list, &di->node);
+        snprintf(fpath, sizeof(fpath), "%s/%s", path, de->d_name);
+        if (ls_add(params, fpath, de->d_name) != 0)
+            ret = -1; // The others can still be displayed
     }
-    return 0;
+    closedir(ctx);
+    return ret;
 }
 
 void ls_table(struct ls_params *params)
@@ -221,7 +231,7 @@ int ls_count_columns(struct ls_params *params)
     struct ls_dir *di;
     for (fileno = 0; fileno < params->list.count_; ++fileno) {
         di = params->table[fileno] ;
-        int len = strlen(di->dent.d_name) + 2;
+        int len = strlen(di->name) + 2;
         for (i = 1; i < max_cols; ++i) {
             if (params->column_fwidth[i] >= params->width + 2)
                 continue;
@@ -299,13 +309,13 @@ void ls_display_many_per_line(const char *path, struct ls_params *params)
             int mode = di->info.st_mode >> 12;
             if (params->use_color)
                 ls_color(mode, attr);
-            fputs(di->dent.d_name, stdout);
+            fputs(di->name, stdout);
             if (params->use_color)
                 fputs("\033[0m", stdout);
             if (col == cols - 1 || (col == cols - 2 && l > MAX(1, params->list.count_ % rows)))
                 fputc('\n', stdout);
             else {
-                int sp = params->column_width[cols][col] - strlen(di->dent.d_name);
+                int sp = params->column_width[cols][col] - strlen(di->name);
                 while (sp-- > 0)
                     fputc(' ', stdout);
             }
@@ -363,7 +373,7 @@ void ls_display_one_per_line(const char *path, struct ls_params *params)
 
         if (params->use_color)
             ls_color(mode, attr);
-        fputs(di->dent.d_name, stdout);
+        fputs(di->name, stdout);
         if (params->use_color)
             fputs("\033[0m", stdout);
 
@@ -379,18 +389,32 @@ void ls_display_one_per_line(const char *path, struct ls_params *params)
     // TODO -- Free
 }
 
-int do_ls(const char *path, struct ls_params *params)
+static void ls_display(const char *path, struct ls_params *params)
 {
-    if (ls_read_dir(path, params) != 0)
-        return -1;
     // sort
     if (params->format == 0)
         ls_display_many_per_line(path, params);
     else
         ls_display_one_per_line(path, params);
-    return 0;
+
+    struct ls_dir *di;
+    while ((di = ll_dequeue(&params->list, struct ls_dir, node)) != NULL)
+        free(di);
 }
 
+int do_ls(const char *path, struct ls_params *params)
+{
+    int ret = ls_read_dir(path, params);
+    if (ret == 0 || params->list.count_ != 0)
+        ls_display(path, params);
+    return ret;
+}
+
+static bool ls_is_dir(const char *path)
+{
+    struct stat info;
+    return stat(path, &info) == 0 && S_ISDIR(info.st_mode);
+}
 
 int main(int argc, char **argv)
 {
@@ -405,16 +429,24 @@ int main(int argc, char **argv)
 
     int dirs = arg_parse(argc, argv, (parsa_t)ls_parse_args, &params, options, usages);
 
+    int o, ret = 0;
+    memset(&params.list, 0, sizeof(params.list));
     if (dirs == 0)
-        do_ls(".", &params);
-    else {
-        int o;
-        params.summary = true;
-        for (o = 1; o < argc; ++o) {
-            if (argv[o][0] == '-')
-                continue;
-            do_ls(argv[o], &params);
-        }
+        return do_ls(".", &params) != 0;
+
+    // The files are displayed first, all together
+    for (o = 1; o < argc; ++o) {
+        if (argv[o][0] != '-' && !ls_is_dir(argv[o]) && ls_add(&params, argv[o], argv[o]) != 0)
+            ret = 1;
     }
-    return 0;
+    params.summary = false;
+    if (params.list.count_ != 0)
+        ls_display(NULL, &params);
+
+    params.summary = true;
+    for (o = 1; o < argc; ++o) {
+        if (argv[o][0] != '-' && ls_is_dir(argv[o]) && do_ls(argv[o], &params) != 0)
+            ret = 1;
+    }
+    return ret;
 }
