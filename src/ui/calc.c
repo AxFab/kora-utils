@@ -17,6 +17,7 @@
  *
  *   - - - - - - - - - - - - - - -
  */
+#include "theme.h"
 #include <gfx.h>
 #include <keycodes.h>
 #include <stdio.h>
@@ -57,17 +58,21 @@ struct panel {
 
 // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
 
-uint32_t colors[] = {
-    //    0xe2e2f8, 0xf8e2f8, 0xf8f8f8, 0xbfd9f3, 0x000000 // Perso wierd
-    // 0xbfbfbf, 0xd9d9d9, 0xf3f3f3, 0x73a3c9, 0x000000 // Windows
-    0x242424, 0x565656, 0x848484, 0x10a6a6, 0xffffff // Dark
+// Text, then the button: normal, under the mouse, down
+static const uint32_t colors[][4] = {
+    { TH_ON_ACCENT, TH_ACCENT, TH_ACCENT_OVER, TH_TEXT }, // The result
+    { TH_TEXT, TH_TITLE, TH_SELECT, TH_OVER }, // Operations
+    { TH_TEXT, TH_BUTTON, TH_OVER, TH_SELECT }, // Digits
 };
+
+#define SHOW_H 76 // Height of the result
+#define BTN_GAP 7
 
 btn_t btnStandard[] = {
     { 0, 5, 1, 1, "+/-", MT_NEG, 2 },
     { 1, 5, 1, 1, "0", MT_NUM, 2 },
     { 2, 5, 1, 1, ",", MT_DOT, 2 },
-    { 3, 5, 1, 1, "=", MT_EQ, 1 },
+    { 3, 5, 1, 1, "=", MT_EQ, 0 },
 
     { 0, 4, 1, 1, "1", MT_NUM, 2 },
     { 1, 4, 1, 1, "2", MT_NUM, 2 },
@@ -77,7 +82,7 @@ btn_t btnStandard[] = {
     { 0, 3, 1, 1, "4", MT_NUM, 2 },
     { 1, 3, 1, 1, "5", MT_NUM, 2 },
     { 2, 3, 1, 1, "6", MT_NUM, 2 },
-    { 3, 3, 1, 1, "-", MT_SUB, 1 },
+    { 3, 3, 1, 1, "\xe2\x88\x92", MT_SUB, 1 },
 
     { 0, 2, 1, 1, "7", MT_NUM, 2 },
     { 1, 2, 1, 1, "8", MT_NUM, 2 },
@@ -92,7 +97,7 @@ btn_t btnStandard[] = {
     { 0, 0, 1, 1, "%", MT_PERCENT, 1 },
     { 1, 0, 1, 1, "CE", MT_RESET, 1 },
     { 2, 0, 1, 1, "C", MT_RESETALL, 1 },
-    { 3, 0, 1, 1, "\xe2\x86\x90", MT_DEL, 1 },
+    { 3, 0, 1, 1, "\xe2\x8c\xab", MT_DEL, 1 },
 };
 
 btn_t btnScientific[] = {
@@ -101,7 +106,7 @@ btn_t btnScientific[] = {
     { 1, 7, 1, 1, "+/-", MT_NEG, 2 },
     { 2, 7, 1, 1, "0", MT_NUM, 2 },
     { 3, 7, 1, 1, ",", 0, 2 },
-    { 4, 7, 1, 1, "=", 0, 1 },
+    { 4, 7, 1, 1, "=", 0, 0 },
 
     { 0, 6, 1, 1, "log", 0, 1 },
     { 1, 6, 1, 1, "1", MT_NUM, 2 },
@@ -141,7 +146,7 @@ btn_t btnScientific[] = {
 
     { 0, 0, 2, 1, "Trigo", 0, 1 },
     { 2, 0, 2, 1, "Func", 0, 1 },
-    { 4, 0, 1, 1, "\xe2\x86\x90", MT_DEL, 1 },
+    { 4, 0, 1, 1, "\xe2\x8c\xab", MT_DEL, 1 },
 };
 
 panel_t pnlStandard = {
@@ -162,10 +167,8 @@ panel_t *_panel = &pnlStandard;
 gfx_font_t *fonts[16];
 
 enum {
-    FO_TITLE,
     FO_BTN,
-    FO_BTN2,
-    FO_H1,
+    FO_H1, // For the result, the largest which fits
     FO_H2,
     FO_H3,
     FO_H4,
@@ -177,13 +180,12 @@ enum {
 
 bool btnSize(gfx_t *win, btn_t *btn, gfx_clip_t *rc)
 {
-    int sx = 0, sy = 80, sw = win->width, sh = win->height - sy, mg = 1, pw = _panel->cols, ph = _panel->rows;
-    int bw = btn->w * sw / pw;
-    int bh = btn->h * sh / ph;
-    rc->left = sx + btn->x * sw / pw + mg;
-    rc->right = rc->left + bw - 2 * mg;
-    rc->top = sy + btn->y * sh / ph + mg;
-    rc->bottom = rc->top + bh - 2 * mg;
+    int sw = win->width - 2 * TH_PAD + BTN_GAP, sh = win->height - SHOW_H - TH_PAD + BTN_GAP;
+    int pw = _panel->cols, ph = _panel->rows;
+    rc->left = TH_PAD + btn->x * sw / pw;
+    rc->right = TH_PAD + (btn->x + btn->w) * sw / pw - BTN_GAP;
+    rc->top = SHOW_H + btn->y * sh / ph;
+    rc->bottom = SHOW_H + (btn->y + btn->h) * sh / ph - BTN_GAP;
     bool over = win->seat->mouse_x >= rc->left &&
                 win->seat->mouse_x < rc->right &&
                 win->seat->mouse_y >= rc->top &&
@@ -205,9 +207,7 @@ btn_t *hitBtn(gfx_t *win)
 
 void mouseMove(gfx_t *win)
 {
-    btn_t *btn = NULL;
-    if (win->seat->mouse_y >= 80)
-        btn = hitBtn(win);
+    btn_t *btn = hitBtn(win);
     if (btn != overBtn) {
         overBtn = btn;
         viewDirty = true;
@@ -217,6 +217,7 @@ void mouseMove(gfx_t *win)
 void mouseDown(gfx_t *win)
 {
     downBtn = overBtn;
+    viewDirty = true;
 }
 
 // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
@@ -381,6 +382,7 @@ void mouseUp(gfx_t *win)
     if (overBtn == downBtn && overBtn != NULL)
         doMath(downBtn->math, downBtn->txt);
     downBtn = NULL;
+    viewDirty = true;
 }
 
 void keyPress(unsigned key, int mode)
@@ -409,39 +411,50 @@ void keyPress(unsigned key, int mode)
 // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
 
 
+/* The result as we write it: 1234.5 is shown as 1 234,5 */
+static void showResult(char *buf, size_t len)
+{
+    const char *ptr = result;
+    size_t i = 0;
+    if (isError) {
+        snprintf(buf, len, "Erreur");
+        return;
+    }
+    if (*ptr == '-') {
+        i = snprintf(buf, len, "\xe2\x88\x92");
+        ptr++;
+    }
+    for (int digits = strspn(ptr, "0123456789"); *ptr != '\0' && i + 2 < len; ++ptr) {
+        buf[i++] = *ptr == '.' ? ',' : *ptr;
+        if (--digits > 0 && digits % 3 == 0)
+            buf[i++] = ' ';
+    }
+    buf[i] = '\0';
+}
+
 void paint(gfx_t *win)
 {
-    if (viewDirty == false)
+    if (viewDirty == false || gfx_map(win) == NULL)
         return;
-    gfx_map(win);
-    gfx_fill(win, colors[0], GFX_NOBLEND, NULL);
+    gfx_fill(win, TH_WINDOW, GFX_NOBLEND, NULL);
 
-    bool writen = false;
-    int th = 80;
-    int fh = FO_H1;
+    char buf[DGT_BUF_SZ * 2];
+    gfx_clip_t rc;
     gfx_text_metrics_t m;
-    while (!writen && fh <= FO_H6) {
-        gfx_mesure_text(fonts[fh], result, &m);
-        if (m.width + 10 > win->width) {
-            fh++;
-            continue;
-        }
-        gfx_write(win, fonts[fh], result, colors[4], win->width - 5 - m.width, (th + m.baseline) / 2, NULL);
-        writen = true;
-    }
+    int fh = FO_H1;
+    showResult(buf, sizeof(buf));
+    gfx_clip_set(&rc, TH_PAD, 0, win->width - 2 * TH_PAD - 8, SHOW_H);
+    while (fh < FO_H6 && gfx_measure_text(fonts[fh], buf, &m) == 0 && m.width > rc.right - rc.left)
+        ++fh;
+    ui_text(win, fonts[fh], buf, TH_TEXT, &rc, UI_RIGHT);
 
-    int sy = th, sw = win->width, sh = win->height - sy, pw = _panel->cols, ph = _panel->rows;
     for (int i = 0; i < _panel->cells; ++i) {
         btn_t *btn = &_panel->btns[i];
-        gfx_clip_t rc;
-        bool over = btnSize(win, btn, &rc);
-        int bw = btn->w * sw / pw;
-        int bh = btn->h * sh / ph;
-        gfx_fill(win, over ? colors[3] : colors[btn->clr], GFX_NOBLEND, &rc);
-        gfx_mesure_text(fonts[FO_BTN], btn->txt, &m);
-        int tx = rc.left + (bw - m.width) / 2;
-        int ty = rc.top + (bh + m.baseline) / 2;
-        gfx_write(win, fonts[FO_BTN], btn->txt, colors[4], tx, ty, &rc);
+        const uint32_t *clr = colors[btn->clr];
+        btnSize(win, btn, &rc);
+        int state = btn != overBtn ? 1 : (btn == downBtn ? 3 : 2);
+        ui_round(win, clr[state], &rc, TH_RADIUS_ITEM);
+        ui_text(win, fonts[FO_BTN], btn->txt, clr[0], &rc, UI_CENTER);
     }
 
     gfx_flip(win, NULL);
@@ -450,21 +463,15 @@ void paint(gfx_t *win)
 
 int main()
 {
-    gfx_t *win = gfx_create_window(260, 320);
+    gfx_t *win = gfx_create_window(272, 424);
     if (win == NULL) {
         fprintf(stderr, "calc: unable to open a window\n");
         return 1;
     }
     gfx_set_caption(win, "Calculatrice", 0);
-    fonts[FO_TITLE] = gfx_font("Arial", 13, 0);
-    fonts[FO_BTN] = gfx_font("Arial", 13, 0);
-    fonts[FO_BTN2] = gfx_font("Arial", 13, 0);
-    fonts[FO_H1] = gfx_font("Arial", 26, 0);
-    fonts[FO_H2] = gfx_font("Arial", 21, 0);
-    fonts[FO_H3] = gfx_font("Arial", 17, 0);
-    fonts[FO_H4] = gfx_font("Arial", 14, 0);
-    fonts[FO_H5] = gfx_font("Arial", 11, 0);
-    fonts[FO_H6] = gfx_font("Arial", 9, 0);
+    static const float sizes[] = { 14.25f, 25.5f, 21, 17, 14, 11, 9 };
+    for (int i = FO_BTN; i <= FO_H6; ++i)
+        fonts[i] = ui_font(sizes[i], GFXFT_REGULAR);
 
 
     strcpy(result, "0");

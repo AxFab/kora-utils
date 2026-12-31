@@ -17,13 +17,13 @@
  *
  *   - - - - - - - - - - - - - - -
  */
+#include "theme.h"
 #include <gfx.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <stdbool.h>
 #include <time.h>
-#include <font-awesome-5.h>
 
 #define MS_BOMB 1
 #define MS_SHOW 2
@@ -45,8 +45,7 @@ struct board {
     gfx_t *win;
     gfx_font_t* font;
     gfx_font_t* fontHead;
-    gfx_font_t* fontSign;
-    gfx_font_t* fontSignTop;
+    int over; // Cell under the mouse, OVER_FACE or OVER_NONE
     int time;
     int score;
     int marked;
@@ -56,123 +55,162 @@ struct board {
 struct board _;
 
 
-uint32_t num_colors[] = {
-    0xf0f0f0, 
-#if 0
-    GFX_RGB(0, 181, 230, 29),
-    GFX_RGB(0, 153, 217, 234),
-    GFX_RGB(0, 112, 146, 190),
-    GFX_RGB(0, 200, 191, 231),
-    GFX_RGB(0, 239, 228, 176),
-    GFX_RGB(0, 255, 201, 14),
-    GFX_RGB(0, 255, 127, 39),
-    GFX_RGB(0, 237, 28, 36),
-#else
-    0xf0f0f0, 0xf0f0f0, 0xf0f0f0, 0xf0f0f0,
-    0xf0f0f0, 0xf0f0f0, 0xf0f0f0, 0xf0f0f0,
-#endif
+#define OVER_NONE -1
+#define OVER_FACE -2
+
+#define HEAD_H 64
+#define FACE_SZ 40
+#define CELL_SZ 24 // At the start, it follows the size of the window
+
+// How many bombs around, up to 8
+static const uint32_t num_colors[] = {
+    TH_TEXT, 0x6ea8ff, 0x55cf8c, 0xff7f78, 0xb99cff, 0xf5a65b, 0x4fd6d3, 0xf2d16b, TH_TEXT,
 };
+
+// -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
+
+/* The signs are on a grid of 24x24 */
+static float dist2(float x, float y, float cx, float cy)
+{
+    return (x - cx) * (x - cx) + (y - cy) * (y - cy);
+}
+
+static bool sign_bomb(float x, float y, float size)
+{
+    float u = x - size / 2, v = y - size / 2;
+    float d = u * u + v * v;
+    if (d <= 36)
+        return true;
+    return d <= 90 && (u * u <= 1.2f || v * v <= 1.2f || (u - v) * (u - v) <= 2.4f || (u + v) * (u + v) <= 2.4f);
+}
+
+static bool sign_flag(float x, float y, float size)
+{
+    if (x >= 6 && x <= 8.2f)
+        return y >= 3 && y <= size - 3;
+    return x > 8.2f && x <= 19 && y >= 3 + (x - 8.2f) * .46f && y <= 13 - (x - 8.2f) * .46f;
+}
+
+static bool sign_face(float x, float y)
+{
+    float d = dist2(x, y, 12, 12);
+    return (d <= 110 && d >= 72) || dist2(x, y, 8.6f, 9.8f) <= 2 || dist2(x, y, 15.4f, 9.8f) <= 2;
+}
+
+static bool sign_smile(float x, float y, float size)
+{
+    float d = dist2(x, y, size / 2, 11.5f);
+    return sign_face(x, y) || (y >= 13.6f && d >= 17 && d <= 34);
+}
+
+static bool sign_laugh(float x, float y, float size)
+{
+    return sign_face(x, y) || (y >= 13 && dist2(x, y, size / 2, 13) <= 25);
+}
+
+static bool sign_sad(float x, float y, float size)
+{
+    float d = dist2(x, y, size / 2, 18.5f);
+    return sign_face(x, y) || (y <= 16.4f && d >= 12 && d <= 26);
+}
+
+// -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
+
+/* Size of the cells, and position of the first one */
+static int board_place(int *left, int *top)
+{
+    int cw = (_.win->width - TH_PAD * 2) / _.cols;
+    int ch = (_.win->height - HEAD_H - TH_PAD) / _.rows;
+    int sz = cw < ch ? cw : ch;
+    *left = (_.win->width - sz * _.cols) / 2;
+    *top = HEAD_H + (_.win->height - HEAD_H - TH_PAD - sz * _.rows) / 2;
+    return sz;
+}
+
+static void face_place(gfx_clip_t *rc)
+{
+    gfx_clip_set(rc, (_.win->width - FACE_SZ) / 2, (HEAD_H - FACE_SZ) / 2, FACE_SZ, FACE_SZ);
+}
+
+/* What is under the mouse: a cell, OVER_FACE or OVER_NONE */
+static int over()
+{
+    int left, top;
+    int x = _.win->seat->mouse_x, y = _.win->seat->mouse_y;
+    gfx_clip_t rc;
+    face_place(&rc);
+    if (x >= rc.left && x < rc.right && y >= rc.top && y < rc.bottom)
+        return OVER_FACE;
+    int sz = board_place(&left, &top);
+    if (sz <= 0 || x < left || y < top || x >= left + sz * _.cols || y >= top + sz * _.rows)
+        return OVER_NONE;
+    return (y - top) / sz * _.cols + (x - left) / sz;
+}
+
+static void paint_head()
+{
+    char buf[32];
+    gfx_clip_t rc;
+    int time_ = _.showns != 0 ? _.time : 0;
+    gfx_clip_set(&rc, TH_PAD + 4, 0, _.win->width / 2, HEAD_H);
+    snprintf(buf, sizeof(buf), "%d:%02d", time_ / 60, time_ % 60);
+    ui_text(_.win, _.fontHead, buf, TH_TEXT, &rc, UI_LEFT);
+
+    gfx_text_metrics_t m;
+    gfx_clip_set(&rc, _.win->width / 2, 0, _.win->width / 2 - TH_PAD - 4, HEAD_H);
+    snprintf(buf, sizeof(buf), "%d / %d", _.marked, _.bombs);
+    ui_text(_.win, _.fontHead, buf, TH_TEXT, &rc, UI_RIGHT);
+    gfx_measure_text(_.fontHead, buf, &m);
+    ui_shape(_.win, TH_ACCENT, rc.right - m.width - 28, HEAD_H / 2 - 10, 20, 24, sign_flag);
+
+    // A new game
+    bool on = _.over == OVER_FACE;
+    face_place(&rc);
+    if (_.score == 1) {
+        ui_round(_.win, on ? TH_ACCENT_OVER : TH_ACCENT, &rc, TH_RADIUS_ITEM);
+        ui_shape(_.win, TH_ON_ACCENT, rc.left + 8, rc.top + 8, FACE_SZ - 16, 24, sign_laugh);
+    } else {
+        ui_round(_.win, on ? TH_OVER : TH_BUTTON, &rc, TH_RADIUS_ITEM);
+        ui_shape(_.win, TH_TEXT, rc.left + 8, rc.top + 8, FACE_SZ - 16, 24, _.score == 0 ? sign_smile : sign_sad);
+    }
+}
+
+static void paint_cell(int k, const gfx_clip_t *rc)
+{
+    const cell_t *cell = &_.board[k];
+    bool shown = cell->mark & MS_SHOW, bomb = cell->mark & MS_BOMB, flag = cell->mark & MS_MARK;
+    int size = rc->right - rc->left;
+    uint32_t color = _.over == k && _.score == 0 ? TH_OVER : TH_BUTTON;
+    if (shown)
+        color = bomb ? TH_ERROR : TH_FIELD;
+    ui_round(_.win, color, rc, size / 5);
+
+    int sign = size * 3 / 4;
+    int x = rc->left + (size - sign) / 2, y = rc->top + (size - sign) / 2;
+    if (shown && !bomb && cell->bombs != 0) {
+        char tmp[2] = { '0' + cell->bombs, '\0' };
+        ui_text(_.win, _.font, tmp, num_colors[cell->bombs], rc, UI_CENTER);
+    } else if (flag) // At the end, a wrong one is red
+        ui_shape(_.win, _.score != 0 && !bomb ? TH_ERROR : TH_ACCENT, x, y, sign, 24, sign_flag);
+    else if (bomb && (shown || _.score != 0))
+        ui_shape(_.win, shown ? TH_TEXT : TH_TEXT_DIM, x, y, sign, 24, sign_bomb);
+}
 
 void paint()
 {
-    gfx_clip_t rc;
-    gfx_text_metrics_t m;
-    if (!_.dirty)
+    if (!_.dirty || gfx_map(_.win) == NULL)
         return;
-    gfx_map(_.win);
-    gfx_fill(_.win, 0x343434, GFX_NOBLEND, NULL);
+    gfx_fill(_.win, TH_WINDOW, GFX_NOBLEND, NULL);
+    if (_.showns != 0 && _.score == 0)
+        _.time = time(NULL) - _.start;
+    paint_head();
 
-    char buf[12];
-    if (_.showns != 0) {
-        if (_.score == 0)
-            _.time = time(NULL) - _.start;
-        snprintf(buf, 12, "%d:%02d", _.time / 60, _.time % 60);
-    }
-    else
-        snprintf(buf, 12, "0:00");
-    gfx_mesure_text(_.fontHead, buf, &m);
-    gfx_write(_.win, _.fontHead, buf, 0xffffff, 10, (50 - m.height) / 2 + m.baseline, NULL);
-
-    snprintf(buf, 12, "%d / %d", _.marked, _.bombs);
-    gfx_mesure_text(_.fontHead, buf, &m);
-    gfx_write(_.win, _.fontHead, buf, 0xffffff, _.win->width - 10 - m.width, (50 - m.height) / 2 + m.baseline, NULL);
-
-
-    rc.left = _.win->width / 2 - 20;
-    rc.right = _.win->width / 2 + 20;
-    rc.top = 50 / 2 - 20;
-    rc.bottom = 50 / 2 + 20;
-    gfx_fill(_.win, 0x966010, GFX_NOBLEND, &rc);
-
-    rc.left += 2;
-    rc.right -= 2;
-    rc.top += 2;
-    rc.bottom -= 2;
-    gfx_fill(_.win, 0xa69610, GFX_NOBLEND, &rc);
-
-    // smile-beam: "\xef\x96\xb8"
-    // sad-tear: "\xef\x96\xb4"
-    // grin-stars: \xef\x96\x87
-    // flag: \xef\x80\xa4
-    const char* head = FA_SMILE_BEAM;
-    if (_.score == 0)
-        head = FA_SMILE_BEAM;
-    else if (_.score == 1)
-        head = FA_GRIN_STARS;
-    else if (_.score == -1)
-        head = FA_SAD_TEAR;
-
-    strcpy(buf, head);
-    gfx_mesure_text(_.fontSignTop, buf, &m);
-    gfx_write(_.win, _.fontSignTop, buf, 0xffffff, (_.win->width - m.width) / 2, (50 - m.height) / 2 + m.baseline, NULL);
-
-
-    int ds = 10;
-    int dy = 50;
-    int cw = (_.win->width - ds * 2) / _.cols;
-    int ch = (_.win->height - dy - ds * 2) / _.rows;
-    int sz = cw < ch ? cw : ch;
-    char tmp[2];
-    for (int i = 0, n = _.rows * _.cols; i < n; ++i) {
-        int x = i / _.rows;
-        int y = i % _.rows;
-        int k = y * _.cols + x;
+    int left, top;
+    int sz = board_place(&left, &top);
+    for (int k = 0; k < _.rows * _.cols && sz > 2; ++k) {
         gfx_clip_t rc;
-        // board[i].bombs = ;
-        rc.left = ds + x * sz + 1;
-        rc.top = dy + y * sz + 1;
-        rc.right = rc.left + sz - 2;
-        rc.bottom = rc.top + sz - 2;
-        uint32_t color = 0xd8d8d8;
-        if (_.board[k].mark & MS_SHOW) {
-            if (_.board[k].mark & MS_BOMB)
-                color = 0xa61010;
-            else
-                color = 0x848484;
-        } else if (_.board[k].mark & MS_MARK)
-            color = 0x10a6a6;
-
-        gfx_fill(_.win, color, GFX_NOBLEND, &rc);
-        if (_.board[k].bombs != 0 && _.board[k].mark & MS_SHOW) {
-            snprintf(tmp, 2, "%d", _.board[k].bombs);
-            gfx_mesure_text(_.font, tmp, &m);
-            gfx_write(_.win, _.font, tmp, num_colors[_.board[k].bombs],
-                      rc.left + (sz - 2 - m.width) / 2,
-                      rc.top + (sz - 2 + m.baseline) / 2, &rc);
-        }
-        else if (_.board[k].mark & MS_MARK) {
-            gfx_mesure_text(_.fontSign, FA_FLAG, &m);
-            gfx_write(_.win, _.fontSign, FA_FLAG, 0xf0f0f0,
-                rc.left + (sz - 2 - m.width) / 2,
-                rc.top + (sz - 2 + m.baseline) / 2, &rc);
-        }
-        else if ((_.board[k].mark & MS_SHOW || _.score != 0) && _.board[k].mark & MS_BOMB) {
-            uint32_t color = _.board[k].mark & MS_SHOW ? 0xf0f0f0 : 0x101010;
-            gfx_mesure_text(_.fontSign, FA_BOMB, &m);
-            gfx_write(_.win, _.fontSign, FA_BOMB, color,
-                rc.left + (sz - 2 - m.width) / 2,
-                rc.top + (sz - 2 + m.baseline) / 2, &rc);
-        }
+        gfx_clip_set(&rc, left + k % _.cols * sz + 1, top + k / _.cols * sz + 1, sz - 2, sz - 2);
+        paint_cell(k, &rc);
     }
 
     gfx_flip(_.win, NULL);
@@ -275,28 +313,16 @@ void reveals(int x, int y)
 
 void click()
 {
-    if (_.win->seat->mouse_y < 50) {
+    int k = over();
+    if (k == OVER_FACE) {
         init();
         return;
     }
-
-    if (_.score != 0)
+    if (_.score != 0 || k < 0)
         return;
 
-    int ds = 10;
-    int dy = 50;
-    int cw = (_.win->width - ds * 2) / _.cols;
-    int ch = (_.win->height - dy - ds * 2) / _.rows;
-    int sz = cw < ch ? cw : ch;
-    if (sz <= 0 || _.win->seat->mouse_x < ds)
-        return;
-
-    int x = (_.win->seat->mouse_x - ds) / sz;
-    int y = (_.win->seat->mouse_y - dy) / sz;
-    if (x >= _.cols || y >= _.rows)
-        return;
-
-    int k = y * _.cols + x;
+    int x = k % _.cols;
+    int y = k / _.cols;
     if (_.board[k].mark & (MS_SHOW | MS_MARK))
         return;
 
@@ -324,25 +350,9 @@ void click()
 
 void mark()
 {
-    if (_.win->seat->mouse_y < 50)
+    int k = over();
+    if (_.score != 0 || k < 0)
         return;
-
-    if (_.score != 0)
-        return;
-    int ds = 10;
-    int dy = 50;
-    int cw = (_.win->width - ds * 2) / _.cols;
-    int ch = (_.win->height - dy - ds * 2) / _.rows;
-    int sz = cw < ch ? cw : ch;
-    if (sz <= 0 || _.win->seat->mouse_x < ds)
-        return;
-
-    int x = (_.win->seat->mouse_x - ds) / sz;
-    int y = (_.win->seat->mouse_y - dy) / sz;
-    if (x >= _.cols || y >= _.rows)
-        return;
-
-    int k = y * _.cols + x;
     if (_.board[k].mark & MS_SHOW)
         return;
 
@@ -359,16 +369,9 @@ void mark()
 int main()
 {
     srand((unsigned)time(NULL));
-    _.win = gfx_create_window(320, 370);
-    if (_.win == NULL) {
-        fprintf(stderr, "mine-sweeper: unable to open a window\n");
-        return 1;
-    }
-    gfx_set_caption(_.win, "Démineur", 0);
-    _.font = gfx_font("Arial", 10, GFXFT_BOLD);
-    _.fontHead = gfx_font("Arial", 20, GFXFT_REGULAR);
-    _.fontSign = gfx_font("Font Awesome 5 Free", 7, GFXFT_SOLID);
-    _.fontSignTop = gfx_font("Font Awesome 5 Free", 20, GFXFT_SOLID);
+    _.font = ui_font(11.25f, GFXFT_SEMIBOLD);
+    _.fontHead = ui_font(15, GFXFT_REGULAR);
+    _.over = OVER_NONE;
     _.board = NULL;
 
 #if MINE_LEVEL == 1
@@ -388,6 +391,12 @@ int main()
     _.cols = 25;
     _.init_bomb = 150;
 #endif
+    _.win = gfx_create_window(_.cols * CELL_SZ + TH_PAD * 2, _.rows * CELL_SZ + HEAD_H + TH_PAD);
+    if (_.win == NULL) {
+        fprintf(stderr, "mine-sweeper: unable to open a window\n");
+        return 1;
+    }
+    gfx_set_caption(_.win, "Démineur", 0);
     printf("Board %dx%d (%d bombs - %.1f%%)\n", _.rows, _.cols, _.init_bomb, (float)_.init_bomb * 100 / (_.rows * _.cols));
 
     gfx_msg_t msg;
@@ -399,7 +408,7 @@ int main()
         switch (msg.message) {
         case GFX_EV_TIMER:
             if (--dl == 0) {
-                _.dirty = true;
+                _.dirty = _.dirty || (_.showns != 0 && _.score == 0); // The time
                 dl = 500 / 50;
             }
             paint();
@@ -407,6 +416,12 @@ int main()
         case GFX_EV_RESIZE:
             _.dirty = true;
             break;
+        case GFX_EV_MOUSEMOVE: {
+            int k = over();
+            _.dirty = _.dirty || k != _.over;
+            _.over = k;
+            break;
+        }
         case GFX_EV_BTNUP:
             if (msg.param1 == 1)
                 click();
