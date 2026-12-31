@@ -1,6 +1,6 @@
 /*
  *      This file is part of the KoraOS project.
- *  Copyright (C) 2015-2021  <Fabien Bavent>
+ *  Copyright (C) 2015  <Fabien Bavent>
  *
  *  This program is free software: you can redistribute it and/or modify
  *  it under the terms of the GNU Affero General Public License as
@@ -455,6 +455,7 @@ int main()
         fprintf(stderr, "calc: unable to open a window\n");
         return 1;
     }
+    gfx_set_caption(win, "Calculatrice", 0);
     fonts[FO_TITLE] = gfx_font("Arial", 13, 0);
     fonts[FO_BTN] = gfx_font("Arial", 13, 0);
     fonts[FO_BTN2] = gfx_font("Arial", 13, 0);
